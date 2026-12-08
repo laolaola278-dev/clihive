@@ -153,8 +153,11 @@ hive 通过命令行识别每个窗格运行的 CLI（`src/server/cli-profiles.j
 1. 到 **[Releases](https://github.com/laolaola278-dev/clihive/releases/latest)** 下载最新版本：
    | 文件 | 类型 |
    |---|---|
-   | `clihive Setup <版本>.exe` | 安装版：可选安装目录，自动创建桌面和开始菜单快捷方式 |
-   | `clihive <版本>.exe` | 便携版：免安装，双击运行 |
+   | `clihive.Setup.<版本>.exe` | 安装版：可选安装目录，自动创建桌面和开始菜单快捷方式 |
+   | `clihive.<版本>.exe` | 便携版：免安装，双击运行 |
+
+   > GitHub 会把本地文件名里的空格写成点，所以 Release 上是 `clihive.Setup.0.1.0.exe`
+   > 这样的名字；下载下来直接双击即可。
 2. 确保系统 `PATH` 上有 **Node.js ≥ 20**，exe 会用系统 Node 启动内置服务。
 3. 双击运行。
 

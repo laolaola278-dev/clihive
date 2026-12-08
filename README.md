@@ -159,8 +159,11 @@ evidence.
 1. Grab the latest build from **[Releases](https://github.com/laolaola278-dev/clihive/releases/latest)**:
    | File | Type |
    |---|---|
-   | `clihive Setup <version>.exe` | Installer (choose directory, desktop + Start-menu shortcuts) |
-   | `clihive <version>.exe` | Portable, no install needed |
+   | `clihive.Setup.<version>.exe` | Installer (choose directory, desktop + Start-menu shortcuts) |
+   | `clihive.<version>.exe` | Portable, no install needed |
+
+   > GitHub writes the space in the local filename as a dot, so the assets are named
+   > `clihive.Setup.0.1.0.exe` and `clihive.0.1.0.exe`. Just double-click after downloading.
 2. Make sure **Node.js ≥ 20** is on your `PATH`. The exe runs the server on your system Node.
 3. Launch it.
 
