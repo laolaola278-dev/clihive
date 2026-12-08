@@ -333,4 +333,46 @@ describe('CollaborationService', () => {
     await service.reviewTask('solo', { approved: true, evidence: 'ok', expectedRevision: service.task('solo').revision });
     await waitFor(() => service.run(run.id).state === 'completed', { label: 'run completed' });
   });
+
+  it('reassigns a queued task to the lead when the original assignee is unavailable', async () => {
+    const lead = await service.registerAgent({ provider: 'claude', cwd: dir, role: 'lead', label: 'Lead' });
+    const worker = await addAgent('codex', { label: 'Worker' });
+    const run = await service.createRun(
+      { objective: 'o', agentIds: [lead.id, worker.id], acceptanceCriteria: ['c'] },
+      [],
+    );
+    // Make the worker unavailable BEFORE adding the task.
+    await service.store.transact((state) => {
+      const w = state.tables.agents[worker.id];
+      const { id, revision, ...rest } = w;
+      return [{ table: 'agents', id: worker.id, expectedRevision: w.revision,
+        value: { ...rest, capabilities: { available: false, reason: 'cli not installed' } } }];
+    });
+    // Now queue a task to the unavailable worker via addTasks.
+    await service.addTasks(run.id, [{ id: 'rw-task', assignee: worker.id, instruction: 'do work' }]);
+    // Worker is unavailable; pump should reassign the queued task to lead.
+    await service.pump();
+    const t = service.task('rw-task');
+    assert.equal(t.assignee, lead.id, `expected lead but got ${t.assignee}; state=${t.state}; reassignedFrom=${t.reassignedFrom}`);
+    assert.equal(t.reassignedFrom, worker.id, 'records original assignee');
+  });
+
+  it('writes a handoff record when a lead completes a handoff task', async () => {
+    const lead = await service.registerAgent({ provider: 'claude', cwd: dir, role: 'lead', label: 'Lead' });
+    const run = await service.createRun(
+      { objective: 'o', agentIds: [lead.id], acceptanceCriteria: ['c'] },
+      [],
+    );
+    const handoff = await service.requestHandoff({ runId: run.id, summary: 'we were building a CLI hive' });
+    assert.equal(handoff.task.origin, 'handoff');
+    const call = await waitFor(() => turns.calls.find((c) => c.options.attemptId), { label: 'handoff dispatch' });
+    assert.match(call.prompt, /Write a project handoff summary/);
+    call.resolve({ ok: true, sessionId: 'h', rawResult: doneResult({ summary: 'Built pane manager and bus; tests green' }) });
+    await waitFor(() => service.task(handoff.task.id).state === 'completed', { label: 'handoff task completed' });
+    const handoffs = service.store.list('handoffs');
+    assert.equal(handoffs.length, 1);
+    assert.equal(handoffs[0].cwdKey, lead.cwdKey);
+    assert.equal(handoffs[0].leadAgentId, lead.id);
+    assert.match(handoffs[0].summary, /Built pane manager/);
+  });
 });

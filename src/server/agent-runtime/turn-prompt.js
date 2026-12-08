@@ -33,6 +33,7 @@ export function buildTurnPrompt(input) {
     agent, run, task, permissionProfile, peers,
     dependencyResults = [], inbox = [],
     skills = [], pluginPrompt = null, history = [],
+    handoff = null,
   } = input;
   const parts = [];
 
@@ -52,6 +53,11 @@ export function buildTurnPrompt(input) {
   if (history.length) {
     parts.push(section('Your own recent history in this hive (continue where you left off)',
       history.map((h) => `- task \`${h.taskId}\` [${h.outcome}]: ${h.instruction.slice(0, 400)}\n  result: ${h.summary}`).join('\n')));
+  }
+  if (handoff?.summary) {
+    const stamp = Number.isFinite(handoff.createdAt) ? new Date(handoff.createdAt).toISOString() : 'unknown time';
+    parts.push(section('Latest project handoff (written by the lead agent for this directory; continue from here)',
+      `Recorded ${stamp} by \`${handoff.leadAgentId ?? 'unknown'}\` (${handoff.provider ?? 'unknown'}).\n${handoff.summary}`));
   }
 
   parts.push(section('Run objective', run.objective));

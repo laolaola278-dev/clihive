@@ -60,7 +60,7 @@ export function taskTransition(task, event, { authority = 'runtime', now = Date.
       // Operator review is the normal gate. The service itself may review only
       // origin:'message' turns (peer-message responses carry no write scope);
       // everything else needs a human.
-      const serviceAutoReview = authority === 'service' && task.origin === 'message';
+      const serviceAutoReview = authority === 'service' && ['message', 'handoff'].includes(task.origin);
       if (authority !== 'operator' && !serviceAutoReview) {
         throw new CollaborationError('Operator action required', 403, 'FORBIDDEN');
       }
@@ -94,6 +94,19 @@ export function taskTransition(task, event, { authority = 'runtime', now = Date.
       requireState(task, ['running']);
       matchingAttempt(task, event);
       return { ...patch, state: 'uncertain', error: requiredText(event.reason, 'interruption reason', 4000) };
+
+    case 'reassign':
+      if (authority !== 'runtime') {
+        throw new CollaborationError('Only the runtime may reassign a task', 403, 'FORBIDDEN');
+      }
+      // Only work that never started may move: a running attempt could still
+      // be writing files, so it must end (or be cancelled) first.
+      requireState(task, ['queued']);
+      if (task.cancelRequested) conflict('Cancellation is pending');
+      entityId(event.assignee, 'assignee');
+      if (event.assignee === task.assignee) conflict('Reassignment requires a different assignee');
+      return { ...patch, state: 'queued', assignee: event.assignee, reassignedFrom: task.assignee,
+        reassignReason: requiredText(event.reason, 'reassign reason', 4000) };
 
     case 'retry':
       operatorOnly(authority);

@@ -617,6 +617,18 @@ export class HiveServer {
         return;
       }
 
+      if ((m = route.match(/^runs\/([^/]+)\/handoff$/)) && method === 'POST') {
+        const body = await this.#readBody(req);
+        const svc = this.#requireCollab();
+        const result = await svc.requestHandoff({
+          runId: decodeURIComponent(m[1]),
+          summary: body.summary,
+          activity: body.activity ?? null,
+        });
+        this.#json(res, 202, { run: result.run, task: result.task, activityPath: result.activityPath ?? null });
+        return;
+      }
+
       if (route === 'agents/capabilities' && method === 'GET') {
         const capabilities = {};
         for (const provider of MANAGED_PROVIDERS) {

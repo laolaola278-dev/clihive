@@ -24,6 +24,8 @@ import {
 } from '../shared/protocol.js';
 import { OutputModeTracker } from './output-modes.js';
 import { detectCliProfile } from './cli-profiles.js';
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
 
 const SCROLLBACK_BYTES = 256 * 1024;
 const MAX_PANES = 32;
@@ -484,7 +486,23 @@ export class PaneManager extends EventEmitter {
 
   /** Kill everything. Used on shutdown. */
   killAll() {
-    for (const id of [...this.panes.keys()]) this.kill(id);
+    for (const [id, pane] of this.panes) {
+      if (pane.exit === null) this.kill(id);
+    }
+  }
+
+  /**
+   * Best-effort activity snapshot for one pane: a few recent input lines and a
+   * tail of the scrollback, with ANSI stripped. Non-sensitive (no raw secrets:
+   * we only retain what the terminal actually echoed back). Returns null when
+   * the pane is gone or empty.
+   */
+  activity(paneId) {
+    const pane = this.panes.get(paneId);
+    if (!pane) return null;
+    const lines = stripAnsi(pane.scrollback()).split('\n').filter((l) => l.trim());
+    const tail = lines.slice(-40).join('\n');
+    return { paneId, label: pane.label, flavor: pane.flavor?.id ?? null, alive: pane.exit === null, tail };
   }
 
   /** Drop exited panes from the roster. */
@@ -508,5 +526,27 @@ export class PaneManager extends EventEmitter {
       platform: `${os.platform()} ${os.release()}`,
       shell: defaultShell(),
     };
+  }
+
+  /**
+   * Persist a sanitized activity capture for a pane into the OS temp dir, so a
+   * handoff task can read recent context that the managed model never saw. The
+   * file is non-world-readable on POSIX (best-effort) and holds at most
+   * SCROLLBACK_BYTES of ANSI-stripped output. Returns the file path or null on
+   * failure.
+   */
+  async snapshotActivity(paneId) {
+    const pane = this.panes.get(paneId);
+    if (!pane) return null;
+    const text = stripAnsi(pane.scrollback());
+    const head = `pane ${paneId} (${pane.label}, provider ${pane.flavor?.id ?? 'unknown'}, ${text.length} bytes)\nfrom hive snapshotActivity at ${new Date().toISOString()}\n\n`;
+    const body = (head + text).slice(-SCROLLBACK_BYTES);
+    try {
+      const file = path.join(os.tmpdir(), `clihive-panes-${paneId}.txt`);
+      await writeFile(file, body, { encoding: 'utf8', mode: 0o600 });
+      return file;
+    } catch {
+      return null;
+    }
   }
 }

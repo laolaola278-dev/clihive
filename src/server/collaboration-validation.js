@@ -81,18 +81,25 @@ export function directoryLockKey(realDirectory, platform = process.platform) {
 
 export const MANAGED_PROVIDERS = Object.freeze(['codex', 'claude', 'opencode']);
 
+export const AGENT_ROLES = Object.freeze(['worker', 'lead']);
+
 export function validateAgentInput(input) {
-  objectFields(input, ['provider', 'label', 'cwd', 'permissionProfile', 'model'], 'agent');
+  objectFields(input, ['provider', 'label', 'cwd', 'permissionProfile', 'model', 'role'], 'agent');
   if (!MANAGED_PROVIDERS.includes(input.provider)) {
     throw new CollaborationError(`Managed agents support only ${MANAGED_PROVIDERS.join(', ')}`);
   }
   const cwd = requiredText(input.cwd, 'cwd', 32768);
   directoryLockKey(cwd);
+  const role = input.role === undefined || input.role === null || input.role === '' ? 'worker' : input.role;
+  if (!AGENT_ROLES.includes(role)) {
+    throw new CollaborationError(`role must be one of ${AGENT_ROLES.join(', ')}`);
+  }
   const value = {
     provider: input.provider,
     label: input.label === undefined ? input.provider : requiredText(input.label, 'label', 120),
     cwd,
     permissionProfile: permissionProfile(input.permissionProfile),
+    role,
   };
   if (input.model !== undefined && input.model !== null && input.model !== '') {
     if (input.provider !== 'opencode') {
@@ -174,7 +181,10 @@ export function validateTaskInput(input, { assigneeIds }) {
     instruction: requiredText(input.instruction, 'task.instruction'),
     dependencies,
     writeScopes,
-    origin: ['operator', 'planner', 'followup', 'message'].includes(input.origin) ? input.origin : 'operator',
+    // External callers may only declare the two origins they own; service-side
+    // task creations (followup, message, handoff) build the value object directly
+    // and bypass this validator.
+    origin: ['operator', 'planner'].includes(input.origin) ? input.origin : 'operator',
     depth: input.depth === undefined ? 0 : positiveInteger(input.depth, 'task.depth', 64),
   };
 }

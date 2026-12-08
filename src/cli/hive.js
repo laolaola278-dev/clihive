@@ -37,7 +37,7 @@ Usage:
 Managed agents (Codex/Claude collaboration):
   hive capabilities [--json]                     Probe codex/claude CLIs
   hive agents [--json]                           List managed agents
-  hive agents add <codex|claude|opencode> [--cwd <dir>] [--permission read-only|workspace-write] [--label <name>] [--model <provider/model>]
+  hive agents add <codex|claude|opencode> [--cwd <dir>] [--permission read-only|workspace-write] [--label <name>] [--model <provider/model>] [--role lead]
   hive run <objective...> --agents <id,id> [--plan] [--criteria "c1;c2"]
        [--permission read-only|workspace-write] [--tasks-file <json>]
   hive runs [--json]                             List collaboration runs
@@ -48,6 +48,8 @@ Managed agents (Codex/Claude collaboration):
   hive tasks review <taskId> --approve|--reject --evidence <text>
   hive tasks cancel <taskId>
   hive tasks retry <taskId> --reason <text> --stopped --reviewed
+  hive handoff --run <runId> <summary...> [--activity-file <f.json>]
+                                                Ask the lead to write a project handoff
 
 Plugins (collection configuration, shared by every managed CLI):
   hive plugins [--json]                       List the active plugin set
@@ -104,6 +106,8 @@ function parse(argv) {
     else if (arg === '--reason') opts.reason = argv[++i];
     else if (arg === '--stopped') opts.stopped = true;
     else if (arg === '--reviewed') opts.reviewed = true;
+    else if (arg === '--role') opts.role = argv[++i];
+    else if (arg === '--activity-file') opts.activityFile = argv[++i];
     else if (arg === '--help' || arg === '-h') opts.help = true;
     else opts._.push(arg);
   }
@@ -285,15 +289,16 @@ const commands = {
     const sub = opts._[1];
     if (sub === 'add') {
       const provider = opts._[2];
-      if (!provider) throw new Error('usage: hive agents add <codex|claude|opencode> [--cwd dir] [--permission p] [--label name] [--model provider/model (opencode)]');
+      if (!provider) throw new Error('usage: hive agents add <codex|claude|opencode> [--cwd dir] [--permission p] [--label name] [--model provider/model (opencode)] [--role lead]');
       const body = { provider, cwd: opts.cwd ?? process.cwd() };
       if (opts.permission) body.permissionProfile = opts.permission;
       if (opts.label) body.label = opts.label;
       if (opts.model) body.model = opts.model;
+      if (opts.role) body.role = opts.role;
       const result = await api(opts, 'agents', { method: 'POST', body });
       const a = result.agent;
       out(opts, result, [
-        `registered ${a.id} (${a.provider}) ${a.capabilities?.available ? `CLI ok: ${a.capabilities.version ?? ''}` : `CLI UNAVAILABLE: ${a.capabilities?.reason ?? '?'}`}`,
+        `registered ${a.id} (${a.provider}) role=${a.role ?? 'worker'} ${a.capabilities?.available ? `CLI ok: ${a.capabilities.version ?? ''}` : `CLI UNAVAILABLE: ${a.capabilities?.reason ?? '?'}`}`,
         `  cwd=${a.cwd} permission=${a.permissionProfile}`,
       ]);
       return;
@@ -303,9 +308,28 @@ const commands = {
     out(opts, result, result.agents.length === 0
       ? ['no managed agents (hive agents add codex|claude|opencode)']
       : result.agents.map((a) => [
-        `${a.id.padEnd(24)} ${a.provider.padEnd(9)} ${a.state.padEnd(8)} ${a.permissionProfile.padEnd(15)} ${a.label ?? ''}`,
+        `${a.id.padEnd(24)} ${a.provider.padEnd(9)} ${a.state.padEnd(8)} ${a.permissionProfile.padEnd(15)} role=${a.role ?? 'worker'} ${a.label ?? ''}`,
         ...(a.capabilities?.available ? [] : [`    CLI unavailable: ${a.capabilities?.reason ?? '?'}`]),
       ].join('\n')));
+  },
+
+  /** Request a lead agent to write a project handoff summary. */
+  async handoff(opts) {
+    const runId = (opts.run ?? '').trim();
+    if (!runId) throw new Error('usage: hive handoff --run <runId> <summary...>');
+    const summary = opts._.slice(1).join(' ').trim();
+    if (!summary) throw new Error('usage: hive handoff --run <runId> <summary...>');
+    const body = { summary };
+    if (opts.activityFile) {
+      body.activity = JSON.parse(await readFile(opts.activityFile, 'utf8'));
+    }
+    const result = await api(opts, `runs/${encodeURIComponent(runId)}/handoff`, { method: 'POST', body });
+    const t = result.task;
+    out(opts, result, [
+      `handoff task ${t.id} [${t.state}] -> ${t.assignee}`,
+      `  run ${result.run.id}`,
+      ...(result.activityPath ? [`  activity captured in: ${result.activityPath}`] : []),
+    ]);
   },
 
   async run(opts) {

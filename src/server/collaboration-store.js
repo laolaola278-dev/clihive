@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { CollaborationError, entityId, objectFields, requireRevision } from './collaboration-validation.js';
 
-const TABLES = ['agents', 'runs', 'tasks', 'messages', 'receipts', 'idempotency'];
+const TABLES = ['agents', 'runs', 'tasks', 'messages', 'receipts', 'idempotency', 'handoffs'];
 const MAX_TRANSACTION_BYTES = 2 * 1024 * 1024;
 const fresh = () => ({ seq: 0, tables: Object.fromEntries(TABLES.map((name) => [name, {}])) });
 const clone = (value) => structuredClone(value);

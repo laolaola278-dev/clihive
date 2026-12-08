@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {
-  CollaborationError, DEFAULT_RUN_LIMITS, directoryLockKey, effectivePermission,
+  AGENT_ROLES, CollaborationError, DEFAULT_RUN_LIMITS, directoryLockKey, effectivePermission,
   entityId, objectFields, requireRevision, validateAgentInput, validateRunInput,
   validateRunLimits,
 } from '../src/server/collaboration-validation.js';
@@ -29,6 +29,14 @@ describe('managed collaboration validation', () => {
   it('rejects unsupported providers and relative working directories', () => {
     assert.throws(() => validateAgentInput({ provider: 'gemini', cwd: path.resolve('.') }), CollaborationError);
     assert.throws(() => validateAgentInput({ provider: 'claude', cwd: './relative' }), CollaborationError);
+  });
+
+  it('defaults role to worker and rejects roles outside the allowed set', () => {
+    assert.equal(validateAgentInput({ provider: 'codex', cwd: path.resolve('.') }).role, 'worker');
+    assert.equal(validateAgentInput({ provider: 'codex', cwd: path.resolve('.'), role: 'lead' }).role, 'lead');
+    assert.throws(() => validateAgentInput({ provider: 'codex', cwd: path.resolve('.'), role: 'admin' }), CollaborationError);
+    assert.ok(AGENT_ROLES.includes('lead'));
+    assert.ok(AGENT_ROLES.includes('worker'));
   });
 
   it('requires named participants and explicit acceptance criteria', () => {
