@@ -567,7 +567,7 @@ hive handoff --run <runId> "窗格管理器已完成；总线还需要更多测�
 
 <br />
 
-**单元测试（当前 203 个）**
+**单元测试（当前 208 个）**
 
 | 文件 | 覆盖内容 |
 |---|---|
@@ -578,6 +578,7 @@ hive handoff --run <runId> "窗格管理器已完成；总线还需要更多测�
 | `bus.test.js` | 消息总线扇出、投递、确认、持久化 |
 | `cli-profiles.test.js` | CLI 识别、徽章颜色、默认投递模式 |
 | `collaboration-*.test.js` | 协作状态机、校验、存储 CAS、服务调度、结果解析 |
+| `desktop-shell.test.js` | Electron 主进程静态检查：用到的 Node 内置模块必须 require、`os.homedir()` 必须有 `os` 导入、窗格默认 cwd 必须是用户主目录 |
 | `output-modes.test.js` | 终端模式追踪、备用屏幕检测 |
 | `plugins.test.js` | 插件校验、按 CLI 过滤、注册表读写、注入真实派发提示词、历史回合、`continueRun`、HTTP API |
 | `project-priority.test.js` | 项目指令优先于 CLI Agent 提示词与插件建议（三种 CLI × 插件开关，并校验注入位置） |
